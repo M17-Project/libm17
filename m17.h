@@ -3,7 +3,7 @@
 // M17 C library - m17.h
 //
 // Wojciech Kaczmarski, SP5WWP
-// M17 Foundation, 15 October 2026
+// M17 Foundation, 5 December 2026
 //--------------------------------------------------------------------
 #pragma once
 
@@ -16,7 +16,7 @@ extern "C" {
 #include <time.h>
 #include <math.h>
 
-#define LIBM17_VERSION		"1.4.3"
+#define LIBM17_VERSION		"1.4.4"
 
 // M17 C library - syncword, payload, and frame sizes in symbols
 #define SYM_PER_SWD				8		//symbols per syncword
@@ -95,6 +95,10 @@ typedef struct
 	uint8_t crc[2];
 } lsf_t;
 
+// Error return values
+#define M17_GOLAY_UNCORRECTABLE		((uint16_t)0xFFFF)	//golay24_sdecode(): codeword uncorrectable or ambiguous
+#define M17_LICH_CNT_INVALID		((uint8_t)0xFF)		//decode_str_frame*(): LICH could not be decoded
+
 // M17 C library - high level functions - m17.c
 void gen_preamble(float out[SYM_PER_FRA], uint32_t* cnt, pream_t type);
 void gen_preamble_i8(int8_t out[SYM_PER_FRA], uint32_t* cnt, pream_t type);
@@ -104,10 +108,15 @@ void gen_data(float out[SYM_PER_PLD], uint32_t* cnt, const uint8_t* in);
 void gen_data_i8(int8_t out[SYM_PER_PLD], uint32_t* cnt, const uint8_t* in);
 void gen_eot(float out[SYM_PER_FRA], uint32_t* cnt);
 void gen_eot_i8(int8_t out[SYM_PER_FRA], uint32_t* cnt);
+//gen_frame*() return 0 on success, -1 for an unknown frame type or a LICH counter above 5 (out is zeroed)
 int8_t gen_frame(float out[SYM_PER_FRA], const uint8_t* data, frame_t type, const lsf_t* lsf, uint8_t lich_cnt, uint16_t fn);
 int8_t gen_frame_i8(int8_t out[SYM_PER_FRA], const uint8_t* data, frame_t type, const lsf_t* lsf, uint8_t lich_cnt, uint16_t fn);
 
 typedef struct viterbi_ctx viterbi_ctx_t; //Viterbi decoder context, defined in the decode/viterbi.c section below
+//decode_*() return the Viterbi metric of the payload: about 0xFFFF per corrected hard bit error, lower is better.
+//The payload is decoded whatever the metric; check the CRC where the frame has one (LSF, packets).
+//decode_str_frame*(): if the LICH cannot be decoded, *lich_cnt is set to M17_LICH_CNT_INVALID (0xFF)
+//and lich[] is zeroed - discard the LICH chunk unless *lich_cnt is 0..5. FN and payload are still decoded.
 uint32_t decode_LSF(lsf_t* lsf, const float pld_symbs[SYM_PER_PLD]);
 uint32_t decode_str_frame(uint8_t frame_data[16], uint8_t lich[5], uint16_t* fn, uint8_t* lich_cnt, const float pld_symbs[SYM_PER_PLD]);
 uint32_t decode_pkt_frame(uint8_t frame_data[25], uint8_t* eof, uint8_t* fn, const float pld_symbs[SYM_PER_PLD]);
@@ -132,6 +141,8 @@ void conv_encode_bert_frame(uint8_t out[SYM_PER_PLD*2], const uint8_t in[25]);
 
 void decode_callsign_bytes(char *outp, const uint8_t inp[6]);
 void decode_callsign_value(char *outp, uint64_t inp);
+//encode_callsign_*() return 0 on success, -1 if the callsign is longer than 9 characters (out is unchanged)
+//Characters outside CHAR_MAP are encoded as spaces, lowercase letters as uppercase.
 int8_t encode_callsign_bytes(uint8_t out[6], const char *inp);
 int8_t encode_callsign_value(uint64_t *out, const char *inp);
 
@@ -143,17 +154,18 @@ uint16_t CRC_M17(const uint8_t* in, uint16_t len);
 uint16_t LSF_CRC(const lsf_t* in);
 
 // M17 C library - payload/lich.c
-int8_t extract_LICH(uint8_t outp[6], uint8_t cnt, const lsf_t* inp);
+int8_t extract_LICH(uint8_t outp[6], uint8_t cnt, const lsf_t* inp);	//0: OK, -1: cnt above 5 (outp is zeroed)
 void unpack_LICH(uint8_t* out, const uint8_t in[12]);
 
 // M17 C library - payload/lsf.c
 void update_LSF_CRC(lsf_t *lsf);
-int8_t set_LSF(lsf_t *lsf, const char *src, const char *dst, uint16_t type, const uint8_t meta[14]);
+int8_t set_LSF(lsf_t *lsf, const char *src, const char *dst, uint16_t type, const uint8_t meta[14]);	//0: OK, -1: a callsign is longer than 9 characters (lsf is unchanged)
 void set_LSF_meta(lsf_t *lsf, const uint8_t meta[14]);
 void set_LSF_meta_position(lsf_t *lsf, uint8_t data_source, uint8_t station_type,
 	float lat, float lon, uint8_t validity, float altitude, uint16_t bearing, float speed, float radius);
-int8_t set_LSF_meta_ecd(lsf_t *lsf, const char *cf1, const char *cf2);
+int8_t set_LSF_meta_ecd(lsf_t *lsf, const char *cf1, const char *cf2);	//0: OK, -1: a callsign is longer than 9 characters (lsf is unchanged)
 void set_LSF_meta_nonce(lsf_t *lsf, time_t ts, const uint8_t rand[10]);
+//get_LSF_meta_position() returns 0 if the LSF CRC is valid, -1 otherwise
 int8_t get_LSF_meta_position(uint8_t *data_source, uint8_t *station_type,
 	float *lat, float *lon, uint8_t *validity, float *altitude, uint16_t *bearing, float *speed, float *radius, const lsf_t *lsf);
 
@@ -162,8 +174,10 @@ extern const uint16_t encode_matrix[12];
 extern const uint16_t decode_matrix[12];
 
 uint32_t golay24_encode(uint16_t data);
+//golay24_sdecode() returns the 12 data bits (0x000..0xFFF), or M17_GOLAY_UNCORRECTABLE (0xFFFF)
+//if the codeword is uncorrectable or ambiguous - do not mask the result to 12 bits before checking
 uint16_t golay24_sdecode(const uint16_t codeword[24]);
-int8_t decode_LICH(uint8_t outp[6], const uint16_t inp[96]);
+int8_t decode_LICH(uint8_t outp[6], const uint16_t inp[96]);	//0: OK, -1: a Golay codeword is uncorrectable (outp is zeroed)
 void encode_LICH(uint8_t outp[12], const uint8_t inp[6]);
 
 // M17 C library - phy/interleave.c

@@ -8,7 +8,7 @@
 // - Link Information Channel (LICH) decoder
 //
 // Wojciech Kaczmarski, SP5WWP
-// M17 Project, 15 October 2026
+// M17 Project, 5 December 2026
 //--------------------------------------------------------------------
 #include <string.h>
 #include "m17.h"
@@ -177,16 +177,69 @@ static inline uint16_t bit_syndrome(uint8_t bit)
 #endif
 
 /**
+ * @brief Candidate codewords of the soft Golay decoder.
+ */
+typedef struct
+{
+    uint32_t best_c;            //closest candidate
+    uint32_t best_d;            //its soft distance
+    uint32_t second_d;          //soft distance of the runner-up
+    uint32_t seen[(1U<<M17_GOLAY_CHASE_BITS)+6]; //distinct candidates so far
+    uint8_t n;                  //number of distinct candidates
+} golay_cand_t;
+
+/**
+ * @brief Add a candidate codeword, given by its difference from the hard decision.
+ *
+ * @param s Candidate set.
+ * @param r Hard decision.
+ * @param diff Bits where the candidate differs from the hard decision.
+ * @param rel Reliabilities, indexed by bit number.
+ */
+static void golay_cand_add(golay_cand_t *s, uint32_t r, uint32_t diff, const uint16_t rel[24])
+{
+    const uint32_t c = r ^ diff;
+
+    for(uint8_t i=0; i<s->n; i++)
+    {
+        if(s->seen[i]==c) //same candidate found again
+            return;
+    }
+    s->seen[s->n++]=c;
+
+    uint32_t d=0;
+    while(diff)
+    {
+        d += rel[ctz32(diff)];
+        diff &= diff-1;
+    }
+
+    if(d<s->best_d)
+    {
+        s->second_d=s->best_d;
+        s->best_d=d;
+        s->best_c=c;
+    }
+    else if(d<s->second_d)
+    {
+        s->second_d=d;
+    }
+}
+
+/**
  * @brief Soft decode Golay(24, 12) codeword.
  * Chase-II decoder: the least reliable bits of the hard decision are flipped
  * in all combinations, each test word is decoded with a bounded-distance hard decoder,
  * and the candidate closest to the received soft values wins.
  * Candidates are compared by their extra distance over the hard decision:
  * the sum of reliabilities |2s-0xFFFF| of the bits where they differ from it.
+ * If the hard decision has 4 or more errors, it is at distance 4 from exactly six
+ * codewords, and all six are candidates too - so that an ambiguous word is always
+ * detected, even if the test patterns reach only some of them.
  *
  * @param codeword Pointer to a 24-element soft-valued (fixed-point) bit codeword.
- * @return uint16_t Decoded 12-bit data, or 0xFFFF if the codeword is uncorrectable
- *   or the result is ambiguous.
+ * @return uint16_t Decoded 12-bit data, or 0xFFFF (M17_GOLAY_UNCORRECTABLE)
+ *   if the codeword is uncorrectable or the result is ambiguous.
  */
 uint16_t golay24_sdecode(const uint16_t codeword[24])
 {
@@ -223,7 +276,28 @@ uint16_t golay24_sdecode(const uint16_t codeword[24])
     }
 
     const uint16_t syndrome = (r ^ golay24_encode(r >> 12)) & 0xFFF;
-    uint32_t best_d=UINT32_MAX, best_c=0, second_d=UINT32_MAX;
+    golay_cand_t cand = {.best_c=0, .best_d=UINT32_MAX, .second_d=UINT32_MAX, .n=0};
+
+    //the hard decision has 4+ errors: it is at distance 4 from six codewords,
+    //whose differences from it partition the 24 bits - flipping any bit not
+    //yet covered leaves 3 errors towards one of them
+    if(golay24_herrors(syndrome)==0xFFFFFFFFUL)
+    {
+        uint32_t covered=0;
+        for(uint8_t p=0; p<24; p++)
+        {
+            if(covered & (1UL<<p))
+                continue;
+
+            uint32_t e=golay24_herrors(syndrome ^ bit_syndrome(p));
+            if(e==0xFFFFFFFFUL) //cannot happen for the extended Golay code
+                continue;
+
+            uint32_t diff=((uint32_t)1<<p) ^ e;
+            covered|=diff;
+            golay_cand_add(&cand, r, diff, rel);
+        }
+    }
 
     for(uint16_t t=0; t<(1U<<M17_GOLAY_CHASE_BITS); t++)
     {
@@ -242,36 +316,15 @@ uint16_t golay24_sdecode(const uint16_t codeword[24])
         if(e==0xFFFFFFFFUL)
             continue;
 
-        uint32_t diff = flip ^ e;               //candidate codeword is r^diff
-        uint32_t c = r ^ diff;
-        if(c==best_c && best_d!=UINT32_MAX)     //same candidate found again
-            continue;
-
-        uint32_t d=0;
-        while(diff)
-        {
-            d += rel[ctz32(diff)];
-            diff &= diff-1;
-        }
-
-        if(d<best_d)
-        {
-            second_d=best_d;
-            best_d=d;
-            best_c=c;
-        }
-        else if(d<second_d)
-        {
-            second_d=d;
-        }
+        golay_cand_add(&cand, r, flip ^ e, rel);  //candidate codeword is r^flip^e
     }
 
-    if(best_d==UINT32_MAX)                                                  //nothing decodable
-        return 0xFFFF;
-    if(second_d!=UINT32_MAX && second_d-best_d <= (uint32_t)(M17_GOLAY_MIN_MARGIN*0xFFFF)) //ambiguous result
-        return 0xFFFF;
+    if(cand.best_d==UINT32_MAX)                                             //nothing decodable
+        return M17_GOLAY_UNCORRECTABLE;
+    if(cand.second_d!=UINT32_MAX && cand.second_d-cand.best_d <= (uint32_t)(M17_GOLAY_MIN_MARGIN*0xFFFF)) //ambiguous result
+        return M17_GOLAY_UNCORRECTABLE;
 
-    return best_c>>12;
+    return cand.best_c>>12;
 }
 
 /**
@@ -291,7 +344,7 @@ int8_t decode_LICH(uint8_t outp[6], const uint16_t inp[96])
     for(uint8_t i=0; i<4; i++)
     {
         tmp[i]=golay24_sdecode(&inp[i*24]);
-        if(tmp[i]==0xFFFF) //uncorrectable
+        if(tmp[i]==M17_GOLAY_UNCORRECTABLE)
             return -1;
     }
 

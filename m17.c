@@ -3,7 +3,7 @@
 // M17 C library - m17.c
 //
 // Wojciech Kaczmarski, SP5WWP
-// M17 Foundation, 15 October 2026
+// M17 Foundation, 5 December 2026
 //--------------------------------------------------------------------
 #include <string.h>
 #include "m17.h"
@@ -328,7 +328,7 @@ uint32_t decode_str_frame_ctx(viterbi_ctx_t* ctx, uint8_t frame_data[16], uint8_
 	int8_t lich_ok = decode_LICH(tmp, d_soft_bit);
     memcpy(lich, tmp, 5);
 
-	if(lich_cnt!=NULL) *lich_cnt = (lich_ok==0) ? tmp[5]>>5 : 0xFF;
+	if(lich_cnt!=NULL) *lich_cnt = (lich_ok==0) ? tmp[5]>>5 : M17_LICH_CNT_INVALID;
 
 	e = viterbi_decode_punctured_ctx(ctx, tmp_frame_data, &d_soft_bit[96], puncture_pattern_2, 2*SYM_PER_PLD-96, sizeof(puncture_pattern_2));
 	

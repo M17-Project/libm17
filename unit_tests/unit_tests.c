@@ -726,6 +726,33 @@ static void golay_soft_decode_flipped_4(void)
         vector[23-i]=((0x0D7880F>>i)&1)*0xFFFF; 
 }
 
+/**
+ * @brief Every hard-decision word with 4 bit errors is equally distant from 6 codewords
+ * and must be flagged as uncorrectable, whatever the error positions and data.
+ * Data words 0xF00..0xFFF used to escape the flag, see 0x000 + 0x004805 and 0xA5C + 0x000498.
+ */
+static void golay_soft_decode_4_errors_always_flagged(void)
+{
+    const uint16_t data[] = {0x000, 0xA5C, 0xD78, 0xF00, 0xF0F, 0xFFF};
+    uint16_t vector[24];
+
+    for(uint8_t k=0; k<sizeof(data)/sizeof(data[0]); k++)
+    {
+        uint32_t cw = golay24_encode(data[k]);
+
+        for(uint8_t a=0; a<24; a++)
+        for(uint8_t b=a+1; b<24; b++)
+        for(uint8_t c=b+1; c<24; c++)
+        for(uint8_t d=c+1; d<24; d++)
+        {
+            uint32_t r = cw ^ (1UL<<a) ^ (1UL<<b) ^ (1UL<<c) ^ (1UL<<d);
+            for(uint8_t i=0; i<24; i++)
+                vector[i] = ((r>>(23-i))&1) ? 0xFFFF : 0x0000;
+            TEST_ASSERT_EQUAL_HEX16(M17_GOLAY_UNCORRECTABLE, golay24_sdecode(vector));
+        }
+    }
+}
+
 static void golay_soft_decode_erased_5(void)
 {
     uint16_t vector[24]; //soft-logic 24-bit vector
@@ -1235,6 +1262,7 @@ int main(void)
     RUN_TEST(golay_soft_decode_flipped_3);
     RUN_TEST(golay_soft_decode_erased_3_5);
     RUN_TEST(golay_soft_decode_flipped_4);
+    RUN_TEST(golay_soft_decode_4_errors_always_flagged);
     RUN_TEST(golay_soft_decode_erased_5);
     RUN_TEST(golay_soft_decode_flipped_5);
 
