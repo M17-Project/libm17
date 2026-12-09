@@ -1090,6 +1090,57 @@ static void callsign_encode_decode(void)
     TEST_ASSERT_EQUAL_UINT8_ARRAY(v, ref, 6);
 }
 
+static void callsign_rules(void)
+{
+    uint64_t v;
+    char cs[10];
+
+    //valid input, round trip
+    const char *ok[] = {"A", "SP5WWP", ".........", "#A", "#SP5WWP", "#........", "AB C"};
+    for(uint8_t i=0; i<sizeof(ok)/sizeof(ok[0]); i++)
+    {
+        TEST_ASSERT_EQUAL_INT8(0, encode_callsign_value(&v, ok[i]));
+        decode_callsign_value(cs, v);
+        TEST_ASSERT_EQUAL_STRING(ok[i], cs);
+    }
+
+    //lowercase letters, @ALL in any case
+    TEST_ASSERT_EQUAL_INT8(0, encode_callsign_value(&v, "#sp5wwp"));
+    TEST_ASSERT_EQUAL_UINT64(0xEE6B8D41B093ULL, v);
+    TEST_ASSERT_EQUAL_INT8(0, encode_callsign_value(&v, "@all"));
+    TEST_ASSERT_EQUAL_UINT64(0xFFFFFFFFFFFFULL, v);
+
+    //invalid input is rejected and leaves the output unchanged
+    const char *bad[] = {"", "   ", "#", "#   ", "ABCDEFGHIJ", "#ABCDEFGHI", "SP5WWP!", "##A", "A#B", "@AL", "@ALLL"};
+    for(uint8_t i=0; i<sizeof(bad)/sizeof(bad[0]); i++)
+    {
+        v = 0x123456789ABCULL;
+        TEST_ASSERT_EQUAL_INT8(-1, encode_callsign_value(&v, bad[i]));
+        TEST_ASSERT_EQUAL_UINT64(0x123456789ABCULL, v);
+    }
+    TEST_ASSERT_EQUAL_INT8(-1, encode_callsign_value(&v, NULL));
+
+    //addresses with no text form decode into an empty string
+    const uint64_t none[] = {0, U40_9, U40_9_8, 0xFFFFFFFFFFFEULL};
+    for(uint8_t i=0; i<sizeof(none)/sizeof(none[0]); i++)
+    {
+        memset(cs, 'x', sizeof(cs));
+        decode_callsign_value(cs, none[i]);
+        TEST_ASSERT_EQUAL_STRING("", cs);
+    }
+
+    //a hash address is not a valid source
+    lsf_t lsf;
+    TEST_ASSERT_EQUAL_INT8(-1, set_LSF(&lsf, "#SP5WWP", "@ALL", 0, NULL));
+    TEST_ASSERT_EQUAL_INT8(0, set_LSF(&lsf, "SP5WWP", "#SP5WWP", 0, NULL));
+
+    //an empty Callsign Field 2 is unused
+    TEST_ASSERT_EQUAL_INT8(0, set_LSF_meta_ecd(&lsf, "SP5WWP", ""));
+    for(uint8_t i=6; i<14; i++)
+        TEST_ASSERT_EQUAL_UINT8(0, lsf.meta[i]);
+    TEST_ASSERT_EQUAL_INT8(-1, set_LSF_meta_ecd(&lsf, "", NULL));
+}
+
 static void meta_position(void)
 {
     lsf_t lsf = {0};
@@ -1281,6 +1332,7 @@ int main(void)
 
     //callsign encode/decode
     RUN_TEST(callsign_encode_decode);
+    RUN_TEST(callsign_rules);
 
     //META field encode/decode
     RUN_TEST(meta_position);

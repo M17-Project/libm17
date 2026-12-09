@@ -16,7 +16,7 @@ The library includes:
 There's no support for **any** encryption within the library - it has to be handled by the developer, using own code.
 
 ### Address encoding convention
-As per the [specification document](https://github.com/M17-Project/M17_spec), the address space is divided into parts. Encodable callsign space is accessed by using the base40 alphabet. If the first character is set to `#`, the address belongs to the extended hash-address space. The broadcast address is represented by `@ALL`. Zero-address is invalid and decodes into a null-string. The reserved chunk for application use cannot be accessed using any string.
+As per the [specification document](https://github.com/M17-Project/M17_spec), the address space is divided into parts. Encodable callsign space is accessed by using the base40 alphabet. If the first character is set to `#`, the address belongs to the extended hash-address space. The broadcast address is represented by `@ALL`. Lowercase letters are accepted. Empty or blank callsigns, characters outside the alphabet and callsigns longer than 9 characters (8 after `#`) are rejected. A hash address is not accepted as a source address. The reserved addresses (zero and 40<sup>9</sup>) decode into a null-string. The reserved chunk for application use cannot be accessed using any string.
 
 ### Legacy Makefile building
 1. Build the shared object `libm17.so` by running `make`.<br>

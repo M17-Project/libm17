@@ -60,14 +60,15 @@ void update_LSF_CRC(lsf_t *lsf)
  * @param type Value of the LSF TYPE field.
  * @param meta Pointer to a 14-byte array for META field contents.
  *   NULL pointer zeros out META field.
- * @return int8_t 0: success, -1: a callsign could not be encoded (LSF left unchanged).
+ * @return int8_t 0: success, -1: a callsign could not be encoded, or the source is a hash address (LSF left unchanged).
  */
 int8_t set_LSF(lsf_t *lsf, const char *src, const char *dst, uint16_t type, const uint8_t meta[14])
 {
 	uint8_t src_b[6], dst_b[6];
 
 	//encode both callsigns first, so that a failure leaves the LSF untouched
-	if(src==NULL || dst==NULL || encode_callsign_bytes(src_b, src) || encode_callsign_bytes(dst_b, dst))
+	//a hash address shall not be used as a source address
+	if(src==NULL || dst==NULL || src[0]=='#' || encode_callsign_bytes(src_b, src) || encode_callsign_bytes(dst_b, dst))
 		return -1;
 
 	memcpy(lsf->src, src_b, 6);
@@ -177,7 +178,7 @@ void set_LSF_meta_position(lsf_t *lsf, const uint8_t data_source, const uint8_t 
  * 
  * @param lsf Pointer to an LSF struct.
  * @param cf1 Callsign Field 1.
- * @param cf2 Callsign Field 2 (optional, NULL: unused, filled with 0x00).
+ * @param cf2 Callsign Field 2 (optional, NULL or an empty string: unused, filled with 0x00).
  * @return int8_t 0: success, -1: a callsign could not be encoded (LSF left unchanged).
  */
 int8_t set_LSF_meta_ecd(lsf_t *lsf, const char *cf1, const char *cf2)
@@ -187,7 +188,7 @@ int8_t set_LSF_meta_ecd(lsf_t *lsf, const char *cf1, const char *cf2)
 	if(cf1==NULL || encode_callsign_bytes(&tmp[0], cf1))
 		return -1;
 
-	if(cf2!=NULL && encode_callsign_bytes(&tmp[6], cf2))
+	if(cf2!=NULL && cf2[0]!=0 && encode_callsign_bytes(&tmp[6], cf2))
 		return -1;
 
 	set_LSF_meta(lsf, tmp);

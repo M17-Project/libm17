@@ -141,8 +141,9 @@ void conv_encode_bert_frame(uint8_t out[SYM_PER_PLD*2], const uint8_t in[25]);
 
 void decode_callsign_bytes(char *outp, const uint8_t inp[6]);
 void decode_callsign_value(char *outp, uint64_t inp);
-//encode_callsign_*() return 0 on success, -1 if the callsign is longer than 9 characters (out is unchanged)
-//Characters outside CHAR_MAP are encoded as spaces, lowercase letters as uppercase.
+//encode_callsign_*() return 0 on success, -1 if the callsign cannot be encoded (out is unchanged):
+//it is longer than 9 characters (8 after a leading #), has a character outside CHAR_MAP, or is empty or blank.
+//Lowercase letters are encoded as uppercase, "@ALL" in any case as the broadcast address.
 int8_t encode_callsign_bytes(uint8_t out[6], const char *inp);
 int8_t encode_callsign_value(uint64_t *out, const char *inp);
 
@@ -159,11 +160,11 @@ void unpack_LICH(uint8_t* out, const uint8_t in[12]);
 
 // M17 C library - payload/lsf.c
 void update_LSF_CRC(lsf_t *lsf);
-int8_t set_LSF(lsf_t *lsf, const char *src, const char *dst, uint16_t type, const uint8_t meta[14]);	//0: OK, -1: a callsign is longer than 9 characters (lsf is unchanged)
+int8_t set_LSF(lsf_t *lsf, const char *src, const char *dst, uint16_t type, const uint8_t meta[14]);	//0: OK, -1: a callsign cannot be encoded, or src is a hash address (lsf is unchanged)
 void set_LSF_meta(lsf_t *lsf, const uint8_t meta[14]);
 void set_LSF_meta_position(lsf_t *lsf, uint8_t data_source, uint8_t station_type,
 	float lat, float lon, uint8_t validity, float altitude, uint16_t bearing, float speed, float radius);
-int8_t set_LSF_meta_ecd(lsf_t *lsf, const char *cf1, const char *cf2);	//0: OK, -1: a callsign is longer than 9 characters (lsf is unchanged)
+int8_t set_LSF_meta_ecd(lsf_t *lsf, const char *cf1, const char *cf2);	//0: OK, -1: a callsign cannot be encoded (lsf is unchanged)
 void set_LSF_meta_nonce(lsf_t *lsf, time_t ts, const uint8_t rand[10]);
 //get_LSF_meta_position() returns 0 if the LSF CRC is valid, -1 otherwise
 int8_t get_LSF_meta_position(uint8_t *data_source, uint8_t *station_type,
