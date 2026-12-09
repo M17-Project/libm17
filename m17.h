@@ -3,7 +3,7 @@
 // M17 C library - m17.h
 //
 // Wojciech Kaczmarski, SP5WWP
-// M17 Foundation, 5 December 2026
+// M17 Foundation, 9 December 2026
 //--------------------------------------------------------------------
 #pragma once
 
@@ -16,7 +16,7 @@ extern "C" {
 #include <time.h>
 #include <math.h>
 
-#define LIBM17_VERSION		"1.4.4"
+#define LIBM17_VERSION		"1.4.5"
 
 // M17 C library - syncword, payload, and frame sizes in symbols
 #define SYM_PER_SWD				8		//symbols per syncword

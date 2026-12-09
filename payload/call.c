@@ -6,7 +6,7 @@
 // - callsign encoders and decoders
 //
 // Wojciech Kaczmarski, SP5WWP
-// M17 Project, 15 October 2026
+// M17 Project, 9 December 2026
 //--------------------------------------------------------------------
 #include <string.h>
 #include "m17.h"

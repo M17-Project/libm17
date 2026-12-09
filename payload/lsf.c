@@ -6,7 +6,7 @@
 // - Link Setup Frame related functions
 //
 // Wojciech Kaczmarski, SP5WWP
-// M17 Foundation, 15 October 2026
+// M17 Foundation, 9 December 2026
 //--------------------------------------------------------------------
 #include "m17.h"
 
